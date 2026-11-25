@@ -20,7 +20,7 @@ foreach ( $counts as $type => $type_count ) {
 }
 
 foreach ( $links as $link )
-	$items[] = '<a href="' . esc_url( $link['url'] ) . '" class="tag' . ( $link['active'] ? ' active' : '' ) . '"' . ( $link['active'] ? ' aria-current="page"' : '' ) . '>' . esc_html( $link['label'] ) . ' <span class="small has-muted-color">' . esc_html( number_format_i18n( $link['count'] ) ) . '</span></a>';
+	$items[] = '<a href="' . esc_url( $link['url'] ) . '" class="taglink' . ( $link['active'] ? ' active' : '' ) . '"' . ( $link['active'] ? ' aria-current="page"' : '' ) . '>' . esc_html( $link['label'] ) . ' <span class="small has-muted-color">' . esc_html( number_format_i18n( $link['count'] ) ) . '</span></a>';
 
 md_scroller_nav( array(
 	'html' => 'nav',
