@@ -2,11 +2,11 @@
 
 $label = ! empty( $fields['all_label'] ) ? $fields['all_label'] : __( 'All', 'md-sections' );
 $count = '<span class="small has-muted-color">' . esc_html( number_format_i18n( $total ) ) . '</span>';
-$items = array( '<a href="' . esc_url( $archive_url ) . '" class="tag' . ( $active ? ' active' : '' ) . '"' . ( $active ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . ' ' . $count . '</a>' );
+$items = array( '<a href="' . esc_url( $archive_url ) . '" class="tag taglink' . ( $active ? ' active' : '' ) . '"' . ( $active ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . ' ' . $count . '</a>' );
 
 foreach ( $terms as $term ) {
 	$aria = '';
-	$classes = 'tag';
+	$classes = 'tag taglink';
 	$count = '<span class="small has-muted-color">' . esc_html( number_format_i18n( $term->count ) ) . '</span>';
 
 	if ( in_array( $term->term_id, $current_ids, true ) ) {
