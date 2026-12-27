@@ -10,8 +10,6 @@ class md_archive_sections extends md_api {
 	protected $main_query;
 	protected $titled_entries = false;
 
-	protected $rows = array( 'after_header', 'before_footer' );
-
 	/**
 	 * Register Archive Sections query hooks.
 	 *
@@ -46,38 +44,6 @@ class md_archive_sections extends md_api {
 	}
 
 	/**
-	 * Attach Archive Sections to the existing Loop hooks.
-	 *
-	 * @since 1.0
-	 */
-
-	public function template() {
-		add_action( 'md_hook_before_content_box', array( $this, 'after_header' ) );
-		add_action( 'md_hook_loop_before', array( $this, 'before_loop' ), 20 );
-		add_action( 'md_hook_loop_after', array( $this, 'after_loop' ) );
-		add_action( 'md_hook_before_sidebar', array( $this, 'before_sidebar' ) );
-		add_action( 'md_hook_after_sidebar', array( $this, 'after_sidebar' ) );
-		add_filter( 'md_loop_heading_offset', array( $this, 'heading_offset' ), 10, 2 );
-		add_action( 'md_hook_before_footer', array( $this, 'before_footer' ) );
-	}
-
-	/**
-	 * A Section Title before the archive's entries introduces them, so their
-	 * headings drop a level under it.
-	 *
-	 * @since 1.2
-	 */
-
-	public function heading_offset( $offset, $loop ) {
-		$result = $offset;
-
-		if ( $this->titled_entries && empty( $loop['query'] ) && empty( $loop['in_loop'] ) )
-			$result++;
-
-		return $result;
-	}
-
-	/**
 	 * Register Sections under the shared Archive settings group.
 	 *
 	 * @since 1.0
@@ -86,44 +52,54 @@ class md_archive_sections extends md_api {
 	public function register() {
 		$this->name = __( 'Archives', 'md-sections' );
 
-		$args = array(
-			'name' => $this->name,
-			'child_of' => array( 'archive', 'page_settings', 'author' ),
-			'fields' => $this->fields()
-		);
+		$fields = $this->fields();
 
 		return array(
-			'admin_page' => $args,
+			'admin_page' => array(
+				'name' => $this->name,
+				'child_of' => array( 'archive', 'page_settings', 'author' ),
+				'fields' => $fields
+			),
 			'term' => array(
 				'name' => $this->name,
 				'child_of' => array( 'archive', 'page_settings' ),
-				'fields' => $this->fields()
+				'fields' => $fields
 			)
 		);
 	}
 
 	/**
-	 * Build the storage schema from registered section elements.
+	 * Build the storage schema from registered section elements. Elements that
+	 * share a field name share its options, so each one's choices save.
 	 *
 	 * @since 1.0
 	 */
 
 	public function fields() {
 		$fields = array(
+			'name' => array( 'type' => 'text' ),
 			'builder_type' => array( 'type' => 'text' ),
 			'builder_area' => array( 'type' => 'text' ),
-			'name' => array( 'type' => 'text' ),
-			'scope' => array( 'type' => 'checkbox', 'options' => array( 'post_type_only', 'paged' ) )
+			'scope' => array(
+				'type' => 'checkbox',
+				'options' => array( 'post_type_only', 'paged' )
+			)
 		);
 
-		foreach ( $this->elements() as $element ) {
+		$elements = $this->elements();
+
+		foreach ( $elements as $element ) {
 			$element_fields = $element['fields'] ?? array();
 
 			if ( is_string( $element_fields ) )
 				$element_fields = md_loads_settings() ? call_user_func( $element_fields ) : array();
 
-			if ( $element_fields )
-				$fields = array_merge( $fields, $element_fields );
+			foreach ( $element_fields as $key => $field ) {
+				if ( isset( $fields[$key]['options'], $field['options'] ) )
+					$field['options'] = array_merge( $fields[$key]['options'], $field['options'] );
+
+				$fields[$key] = $field;
+			}
 		}
 
 		return array(
@@ -174,12 +150,13 @@ class md_archive_sections extends md_api {
 	 */
 
 	protected function builder_args( $post_type, $text ) {
-		return array(
+		$builder_args = array(
 			'type' => 'builder',
 			'wrap_classes' => 'md-tabs',
 			'title' => $text['title'],
 			'description' => $text['description'],
 			'active_tab' => 'before_loop',
+			'elements' => $this->elements( $post_type ),
 			'tabs' => array(
 				'after_header' => __( 'After Header', 'md-sections' ),
 				'before_loop' => __( 'Before Content', 'md-sections' ),
@@ -219,15 +196,16 @@ class md_archive_sections extends md_api {
 					'description' => __( 'Shown full width above the footer.', 'md-sections' ),
 					'tab' => 'before_footer'
 				)
-			),
-			'elements' => $this->elements( $post_type )
+			)
 		);
+
+		return $builder_args;
 	}
 
 	/**
-	 * Section elements available to a post type. A callback outputs one root
-	 * element. 'classes' => 'col-full' goes full width; 'fields' takes save rules
-	 * or a function returning them.
+	 * Section elements available to a post type. A callback takes ( $fields, $args )
+	 * and outputs one root element. 'classes' => 'col-full' goes full width;
+	 * 'fields' takes save rules or a function returning them.
 	 *
 	 * @since 1.0
 	 */
@@ -249,12 +227,40 @@ class md_archive_sections extends md_api {
 	}
 
 	/**
-	 * Provide an empty admin callback for elements without controls.
+	 * Render the fields an element lists with a label, when it has no
+	 * admin_callback of its own.
 	 *
 	 * @since 1.0
 	 */
 
-	public function element_fields() {}
+	public function element_fields( $group, $type, $fields, $row, $element ) {
+		$settings = $element['fields'] ?? array();
+
+		if ( ! is_array( $settings ) )
+			return;
+
+		foreach ( $settings as $key => $setting )
+			if ( isset( $setting['label'] ) )
+				$fields->field( array( 'builder', $group, $key ), $setting );
+	}
+
+	/**
+	 * Attach Archive Sections to the existing Loop hooks.
+	 *
+	 * @since 1.0
+	 */
+
+	public function template() {
+		add_action( 'md_hook_before_content_box', array( $this, 'after_header' ) );
+		add_action( 'md_hook_content_box_top', array( $this, 'wide_before' ), 20 );
+		add_action( 'md_hook_loop_before', array( $this, 'before_loop' ), 20 );
+		add_action( 'md_hook_loop_after', array( $this, 'after_loop' ) );
+		add_action( 'md_hook_content_box_bottom', array( $this, 'wide_after' ), 20 );
+		add_action( 'md_hook_before_sidebar', array( $this, 'before_sidebar' ) );
+		add_action( 'md_hook_after_sidebar', array( $this, 'after_sidebar' ) );
+		add_action( 'md_hook_before_footer', array( $this, 'before_footer' ) );
+		add_filter( 'md_loop_heading_offset', array( $this, 'heading_offset' ), 10, 2 );
+	}
 
 	/**
 	 * Render sections full width under the header.
@@ -263,17 +269,19 @@ class md_archive_sections extends md_api {
 	 */
 
 	public function after_header() {
-		$this->html( 'after_header', array( 'loop' => array( 'post_type' => md_get_post_type() ) ) );
+		$this->html( 'after_header' );
 	}
 
 	/**
-	 * Render sections full width above the footer.
+	 * Render Before Content sections full width under a Header Cover title,
+	 * when the archive has no sidebar.
 	 *
-	 * @since 1.1
+	 * @since 1.2
 	 */
 
-	public function before_footer() {
-		$this->html( 'before_footer', array( 'loop' => array( 'post_type' => md_get_post_type() ) ) );
+	public function wide_before() {
+		if ( $this->is_wide( 'before_loop' ) )
+			$this->html( 'before_loop' );
 	}
 
 	/**
@@ -283,7 +291,8 @@ class md_archive_sections extends md_api {
 	 */
 
 	public function before_loop( $args = array() ) {
-		$this->html( 'before_loop', $args );
+		if ( ! $this->is_wide( 'before_loop' ) )
+			$this->html( 'before_loop', $args );
 	}
 
 	/**
@@ -293,7 +302,20 @@ class md_archive_sections extends md_api {
 	 */
 
 	public function after_loop( $args = array() ) {
-		$this->html( 'after_loop', $args );
+		if ( ! $this->is_wide( 'after_loop' ) )
+			$this->html( 'after_loop', $args );
+	}
+
+	/**
+	 * Render After Content sections full width under the content, when the
+	 * archive has no sidebar.
+	 *
+	 * @since 1.2
+	 */
+
+	public function wide_after() {
+		if ( $this->is_wide( 'after_loop' ) )
+			$this->html( 'after_loop' );
 	}
 
 	/**
@@ -303,7 +325,7 @@ class md_archive_sections extends md_api {
 	 */
 
 	public function before_sidebar() {
-		$this->html( 'before_sidebar', array( 'loop' => array( 'post_type' => md_get_post_type() ) ) );
+		$this->html( 'before_sidebar' );
 	}
 
 	/**
@@ -313,17 +335,112 @@ class md_archive_sections extends md_api {
 	 */
 
 	public function after_sidebar() {
-		$this->html( 'after_sidebar', array( 'loop' => array( 'post_type' => md_get_post_type() ) ) );
+		$this->html( 'after_sidebar' );
 	}
 
 	/**
-	 * Confirm the current Loop is the page's primary archive Loop.
+	 * Render sections full width above the footer.
+	 *
+	 * @since 1.1
+	 */
+
+	public function before_footer() {
+		$this->html( 'before_footer' );
+	}
+
+	/**
+	 * Render the elements assigned to a section area: full-width ones straight
+	 * into the stack, neighbors sharing a row as grid items.
+	 *
+	 * @since 1.0
+	 */
+
+	protected function html( $area, $args = array() ) {
+		if ( ! $this->in_context( $args ) )
+			return;
+
+		$output = $group = $anchor = '';
+		$scroll = true;
+		$is_row = $this->is_row( $area );
+		$is_author = is_author() && empty( $args['query'] ) && empty( $args['in_loop'] );
+		$post_type = $is_author ? 'author' : ( $args['loop']['post_type'] ?? md_get_post_type() );
+		$builder = md_get_post_type_builder( $this->_clean_id, $post_type, $is_author );
+
+		if ( ! $builder )
+			return;
+
+		$elements = $this->elements( $post_type );
+
+		foreach ( $builder as $id => $fields ) {
+			if ( md_builder_row_hidden( $fields ) )
+				continue;
+
+			$row_area = $fields['builder_area'] ?? '';
+
+			if ( $row_area !== $area )
+				continue;
+
+			$type = $fields['builder_type'] ?? '';
+			$callback = $elements[$type]['callback'] ?? null;
+
+			if ( ! is_callable( $callback ) )
+				continue;
+
+			ob_start();
+
+			$value = call_user_func( $callback, $fields, array(
+				'id' => $id,
+				'post_type' => $post_type,
+				'main_query' => $this->main_query,
+				'full_width' => $is_row,
+				'anchor' => $anchor
+			) );
+			$html = ob_get_clean();
+
+			if ( is_string( $value ) )
+				$html .= $value;
+
+			$html = trim( $html );
+
+			if ( $html === '' )
+				continue;
+
+			$anchor = $type === 'section_title' ? md_section_title_id( $fields, $id ) : '';
+
+			if ( $area === 'before_loop' && $type === 'section_title' )
+				$this->titled_entries = true;
+
+			if ( strpos( ' ' . ( $elements[$type]['classes'] ?? '' ) . ' ', ' col-full ' ) !== false ) {
+				if ( $is_row && empty( $elements[$type]['row'] ) )
+					$html = '<div class="section-row">' . $html . '</div>';
+
+				$output .= $this->group( $group, $area, $scroll ) . $html;
+				$group = '';
+				$scroll = true;
+			}
+			else {
+				$group .= $html;
+				$scroll = $scroll && ( $elements[$type]['scroll'] ?? true );
+			}
+		}
+
+		$output .= $this->group( $group, $area, $scroll );
+
+		if ( $output && ! $is_row )
+			$output = '<div class="archive-sections stack">' . $output . '</div>';
+
+		echo $output;
+	}
+
+	/**
+	 * Confirm the current Loop is the page's primary archive Loop. Date archives
+	 * list posts only, so a post type's sections stay on its own archive.
 	 *
 	 * @since 1.0
 	 */
 
 	protected function in_context( $args ) {
-		if ( ! is_home() && ! is_archive() )
+		if ( ( ! is_home() && ! is_archive() ) || is_date() )
 			return false;
 
 		if ( ! empty( $args['query'] ) || ! empty( $args['in_loop'] ) )
@@ -340,7 +457,29 @@ class md_archive_sections extends md_api {
 	 */
 
 	protected function is_row( $area ) {
-		return in_array( $area, $this->rows, true ) && ! md_in_inner();
+		$is_row = $area === 'after_header' || $area === 'before_footer' || $this->is_wide( $area );
+
+		return $is_row && ! md_in_inner();
+	}
+
+	/**
+	 * Whether the content areas print full-width rows: an archive with no
+	 * sidebar, and for Before Content a Header Cover title above the content.
+	 *
+	 * @since 1.2
+	 */
+
+	protected function is_wide( $area ) {
+		$is_wide = false;
+
+		if ( ! md_has_sidebar() ) {
+			if ( $area === 'before_loop' )
+				$is_wide = (bool) md_has_header_cover( 'page' );
+			elseif ( $area === 'after_loop' )
+				$is_wide = true;
+		}
+
+		return $is_wide;
 	}
 
 	/**
@@ -363,82 +502,23 @@ class md_archive_sections extends md_api {
 		$html = '<div class="' . esc_attr( $classes ) . '">' . $sections . '</div>';
 
 		if ( $this->is_row( $area ) )
-			$html = '<div class="section-row"><div class="inner">' . $html . '</div></div>';
+			$html = '<div class="section-row">' . $html . '</div>';
 
 		return $html;
 	}
 
 	/**
-	 * Render the elements assigned to a section area: full-width ones straight
-	 * into the stack, neighbors sharing a row as grid items.
+	 * A Section Title before the archive's entries introduces them, so their
+	 * headings drop a level under it.
 	 *
-	 * @since 1.0
+	 * @since 1.2
 	 */
 
-	protected function html( $area, $args ) {
-		if ( ! $this->in_context( $args ) )
-			return;
+	public function heading_offset( $offset, $loop ) {
+		if ( $this->titled_entries && empty( $loop['query'] ) && empty( $loop['in_loop'] ) )
+			$offset++;
 
-		$output = $group = '';
-		$scroll = true;
-		$is_row = $this->is_row( $area );
-		$is_author = is_author() && empty( $args['query'] ) && empty( $args['in_loop'] );
-		$post_type = $is_author ? 'author' : ( $args['loop']['post_type'] ?? md_get_post_type() );
-		$builder = md_get_post_type_builder( $this->_clean_id, $post_type, $is_author );
-		$elements = $this->elements( $post_type );
-
-		md_section_anchor( '' );
-
-		foreach ( $builder as $id => $fields ) {
-			if ( md_builder_row_hidden( $fields ) )
-				continue;
-
-			if ( ( $fields['builder_area'] ?? '' ) !== $area )
-				continue;
-
-			$type = $fields['builder_type'] ?? '';
-			$callback = $elements[$type]['callback'] ?? null;
-
-			if ( ! is_callable( $callback ) )
-				continue;
-
-			ob_start();
-
-			$value = call_user_func( $callback, $fields, $post_type, $id, $this->main_query, $is_row );
-			$html = ob_get_clean();
-
-			if ( $type !== 'section_title' )
-				md_section_anchor( '' );
-
-			if ( is_string( $value ) )
-				$html .= $value;
-
-			$html = trim( $html );
-
-			if ( $html === '' )
-				continue;
-
-			if ( $area === 'before_loop' && $type === 'section_title' )
-				$this->titled_entries = true;
-
-			if ( strpos( ' ' . ( $elements[$type]['classes'] ?? '' ) . ' ', ' col-full ' ) !== false ) {
-				if ( $is_row && empty( $elements[$type]['row'] ) )
-					$html = '<div class="section-row"><div class="inner">' . $html . '</div></div>';
-
-				$output .= $this->group( $group, $area, $scroll ) . $html;
-				$group = '';
-				$scroll = true;
-			}
-			else {
-				$group .= $html;
-				$scroll = $scroll && ( $elements[$type]['scroll'] ?? true );
-			}
-		}
-
-		$output .= $this->group( $group, $area, $scroll );
-
-		if ( $output )
-			echo '<div class="' . ( $is_row ? 'section-rows' : 'archive-sections stack' ) . '">' . $output . '</div>';
+		return $offset;
 	}
 }
 

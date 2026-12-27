@@ -14,6 +14,7 @@ class SectionTitleTest extends MD_InheritanceTestCase {
 
 		md_test_use_real_templates();
 		md_test_set_post_type_object( 'post', 'Posts' );
+		$GLOBALS['__test_post_types']['post']->public = $GLOBALS['__test_post_types']['post']->publicly_queryable = true;
 		md_test_set_object_taxonomies( 'post', array( 'category' ) );
 
 		// The page has every Page Title setting, so a fallback would show
@@ -30,7 +31,7 @@ class SectionTitleTest extends MD_InheritanceTestCase {
 
 	private function render( $row ) {
 		ob_start();
-		md_section_title( $row, 'post', 'section1', null );
+		md_section_title( $row, array( 'id' => 'section1', 'full_width' => false ) );
 
 		return ob_get_clean();
 	}
@@ -160,7 +161,7 @@ class SectionTitleTest extends MD_InheritanceTestCase {
 
 	public function test_full_width_row_prints_its_own_inner() {
 		ob_start();
-		md_section_title( array( 'section_title' => 'Band', 'section_cover' => array( 'bg_color' => '#1f1d1c' ) ), 'post', 'section1', null, true );
+		md_section_title( array( 'section_title' => 'Band', 'section_cover' => array( 'bg_color' => '#1f1d1c' ) ), array( 'id' => 'section1', 'full_width' => true ) );
 		$html = ob_get_clean();
 
 		$this->assertSame( 1, substr_count( $html, 'class="inner"' ) );
@@ -169,7 +170,7 @@ class SectionTitleTest extends MD_InheritanceTestCase {
 	public function test_never_prints_an_inner_inside_another() {
 		$GLOBALS['__test_did_actions'] = array( 'md_hook_content_box_top' => 1 );
 		ob_start();
-		md_section_title( array( 'section_title' => 'Band' ), 'post', 'section1', null, true );
+		md_section_title( array( 'section_title' => 'Band' ), array( 'id' => 'section1', 'full_width' => true ) );
 		$html = ob_get_clean();
 
 		$this->assertStringContainsString( 'Band', $html );
@@ -178,6 +179,11 @@ class SectionTitleTest extends MD_InheritanceTestCase {
 
 	public function test_empty_row_renders_nothing() {
 		$this->assertSame( '', $this->render( array( 'section_cover' => array( 'bg_color' => '#1f1d1c' ) ) ) );
+	}
+
+	public function test_id_comes_from_the_title_or_its_row() {
+		$this->assertSame( 'news', md_section_title_id( array( 'section_title' => '<b>News</b>' ), 'row1' ) );
+		$this->assertSame( 'section-row1', md_section_title_id( array(), 'row1' ) );
 	}
 
 }

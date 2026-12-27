@@ -46,18 +46,19 @@ class md_single_sections extends md_archive_sections {
 
 	public function register() {
 		$this->name = __( 'Single', 'md-sections' );
+		$fields = $this->fields();
 
 		return array(
 			'admin_page' => array(
 				'name' => $this->name,
 				'child_of' => array( 'archive', 'page_settings' ),
-				'fields' => $this->fields()
+				'fields' => $fields
 			),
 			'meta_box' => array(
 				'name' => __( 'Sections', 'md-sections' ),
 				'edit_post' => true,
 				'child_of' => 'page_settings',
-				'fields' => $this->fields()
+				'fields' => $fields
 			)
 		);
 	}
@@ -85,6 +86,21 @@ class md_single_sections extends md_archive_sections {
 	}
 
 	/**
+	 * Section elements for single posts, where a Section Title has no Archive
+	 * Meta to show.
+	 *
+	 * @since 1.2
+	 */
+
+	public function elements( $post_type = null ) {
+		$elements = parent::elements( $post_type );
+
+		unset( $elements['section_title']['archive_meta'] );
+
+		return $elements;
+	}
+
+	/**
 	 * Attach Single Sections inside the entry: below the title, and after
 	 * the content and footer byline, before the author box and comments.
 	 * With Remove Post Content there's no entry, so they take its place.
@@ -94,47 +110,18 @@ class md_single_sections extends md_archive_sections {
 
 	public function template() {
 		if ( md_has_post_content() ) {
-			add_action( 'md_hook_before_the_content', array( $this, 'before_content' ) );
-			add_action( 'md_hook_content_item', array( $this, 'after_content' ), 10 );
+			add_action( 'md_hook_before_the_content', array( $this, 'before_loop' ) );
+			add_action( 'md_hook_content_item', array( $this, 'after_loop' ) );
 		}
-		else
-			add_action( 'md_hook_content', array( $this, 'without_content' ), 20 );
+		else {
+			add_action( 'md_hook_content', array( $this, 'before_loop' ), 20 );
+			add_action( 'md_hook_content', array( $this, 'after_loop' ), 20 );
+		}
 
 		add_action( 'md_hook_before_content_box', array( $this, 'after_header' ) );
 		add_action( 'md_hook_before_sidebar', array( $this, 'before_sidebar' ) );
 		add_action( 'md_hook_after_sidebar', array( $this, 'after_sidebar' ) );
 		add_action( 'md_hook_before_footer', array( $this, 'before_footer' ) );
-	}
-
-	/**
-	 * Render both content areas where the entry would be.
-	 *
-	 * @since 1.0
-	 */
-
-	public function without_content() {
-		$this->before_content();
-		$this->after_content();
-	}
-
-	/**
-	 * Render the Before Content area.
-	 *
-	 * @since 1.0
-	 */
-
-	public function before_content() {
-		$this->html( 'before_loop', array( 'loop' => array( 'post_type' => get_post_type() ) ) );
-	}
-
-	/**
-	 * Render the After Content area.
-	 *
-	 * @since 1.0
-	 */
-
-	public function after_content() {
-		$this->html( 'after_loop', array( 'loop' => array( 'post_type' => get_post_type() ) ) );
 	}
 
 	/**
@@ -146,6 +133,16 @@ class md_single_sections extends md_archive_sections {
 
 	protected function in_context( $args ) {
 		return md_is_queried_post();
+	}
+
+	/**
+	 * Single sections keep their own areas: nothing switches to full width.
+	 *
+	 * @since 1.2
+	 */
+
+	protected function is_wide( $area ) {
+		return false;
 	}
 }
 

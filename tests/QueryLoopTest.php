@@ -84,6 +84,7 @@ class QueryLoopTest extends MD_InheritanceTestCase {
 	}
 
 	public function test_post_listing_uses_query_loop_defaults_not_source_archive_order_or_count() {
+		md_test_set_option( 'posts_per_page', '10' );
 		md_test_set_option( 'marketers_delight', array( 'post' => array(
 			'loop' => array( 'posts_per_page' => 30, 'orderby' => 'title', 'order' => 'ASC' )
 		) ) );
@@ -114,7 +115,7 @@ class QueryLoopTest extends MD_InheritanceTestCase {
 	public function test_post_type_filter_needs_a_term_page() {
 		md_test_set_query( array( 'queried_object' => null ) );
 
-		$this->assertNull( md_post_type_filter( array(), 'post', 'filter', null ) );
+		$this->assertNull( md_post_type_filter( array(), array() ) );
 	}
 
 	public function test_sources_read_checked_post_types_and_the_old_single_source() {
@@ -154,14 +155,27 @@ class QueryLoopTest extends MD_InheritanceTestCase {
 		$this->assertSame( array( 'taxonomy' => 'category', 'operator' => 'EXISTS' ), $query->query['tax_query'][0] );
 	}
 
+	public function test_unknown_terms_match_nothing_instead_of_everything() {
+		$GLOBALS['__test_terms'] = array();
+		$GLOBALS['__test_object_taxonomies']['post'] = array( 'category' );
+
+		$query = md_query_loop_query( array( 'source' => 'post', 'context' => 'latest', 'taxonomy' => 'category', 'terms' => 'gone' ), 'unknown' );
+
+		$this->assertSame( array( array( 'taxonomy' => 'category', 'field' => 'term_id', 'terms' => array() ) ), $query->query['tax_query'] );
+	}
+
 	public function test_term_slugs_filter_the_selected_taxonomy() {
+		$GLOBALS['__test_terms'] = array(
+			(object) array( 'term_id' => 5, 'slug' => 'news', 'taxonomy' => 'category' ),
+			(object) array( 'term_id' => 6, 'slug' => 'updates', 'taxonomy' => 'category' )
+		);
 		$query = md_query_loop_query( array(
 			'source' => 'post',
 			'taxonomy' => 'category',
 			'terms' => 'news, updates'
 		), 'blog' );
 
-		$this->assertSame( array( 'taxonomy' => 'category', 'field' => 'slug', 'terms' => array( 'news', 'updates' ) ), $query->query['tax_query'][0] );
+		$this->assertSame( array( 'taxonomy' => 'category', 'field' => 'term_id', 'terms' => array( 5, 6 ) ), $query->query['tax_query'][0] );
 		$this->assertNull( md_query_loop_query( array( 'source' => 'post', 'taxonomy' => 'unrelated' ), 'blog' ) );
 	}
 
@@ -203,5 +217,95 @@ class QueryLoopTest extends MD_InheritanceTestCase {
 			$_GET['md_loop_blog'] = $previous_page;
 
 		$this->assertSame( 2, $query->query['paged'] );
+	}
+
+	public function test_singles_leave_out_the_post_being_viewed() {
+		$this->assertArrayNotHasKey( 'post__not_in', md_query_loop_query( array( 'source' => 'post' ), 'blog' )->query );
+
+		md_test_set_query( array( 'is_singular' => true, 'queried_object_id' => 12 ) );
+
+		$this->assertSame( array( 12 ), md_query_loop_query( array( 'source' => 'post', 'context' => 'latest' ), 'blog' )->query['post__not_in'] );
+	}
+
+	public function test_related_shows_posts_from_the_viewed_posts_first_category() {
+		$this->set_related_post( array( (object) array( 'term_id' => 4 ), (object) array( 'term_id' => 9 ) ) );
+
+		$query = md_query_loop_query( array( 'source' => 'post', 'context' => 'related' ), 'related' );
+
+		$this->assertSame( array( array( 'taxonomy' => 'category', 'field' => 'term_id', 'terms' => 4 ) ), $query->query['tax_query'] );
+		$this->assertSame( array( 12 ), $query->query['post__not_in'] );
+	}
+
+	public function test_related_needs_a_category_on_singles_and_matches_current_elsewhere() {
+		$this->set_related_post( array() );
+
+		$this->assertNull( md_query_loop_context( 'related' ) );
+		$this->assertNull( md_query_loop_query( array( 'source' => 'post', 'context' => 'related' ), 'related' ) );
+
+		md_test_set_query( array( 'is_singular' => false, 'is_author' => true, 'queried_object_id' => 7 ) );
+
+		$this->assertSame( array( 'author' => 7 ), md_query_loop_context( 'related' ) );
+	}
+
+	public function test_include_ids_list_those_posts_in_order_and_skip_context() {
+		md_test_set_query( array( 'is_author' => true, 'queried_object_id' => 7 ) );
+
+		$query = md_query_loop_query( array( 'source' => 'post', 'include' => '40, 12,40, x, 7' ), 'picks' );
+
+		$this->assertSame( array( 40, 12, 7 ), array_values( $query->query['post__in'] ) );
+		$this->assertSame( 'post__in', $query->query['orderby'] );
+		$this->assertSame( 3, $query->query['posts_per_page'] );
+		$this->assertArrayNotHasKey( 'author', $query->query );
+	}
+
+	public function test_include_ids_keep_a_chosen_order_count_and_term_filter() {
+		$GLOBALS['__test_terms'] = array(
+			(object) array( 'term_id' => 5, 'slug' => 'news', 'taxonomy' => 'category' ),
+			(object) array( 'term_id' => 6, 'slug' => 'updates', 'taxonomy' => 'category' )
+		);
+		$query = md_query_loop_query( array(
+			'source' => 'post',
+			'include' => '40,12,7',
+			'orderby' => 'title',
+			'items' => 2,
+			'taxonomy' => 'category',
+			'terms' => 'news'
+		), 'picks' );
+
+		$this->assertSame( 'title', $query->query['orderby'] );
+		$this->assertSame( 2, $query->query['posts_per_page'] );
+		$this->assertSame( 5, $query->query['tax_query'][0]['terms'][0] );
+	}
+
+	public function test_include_ids_work_where_context_cannot() {
+		$this->set_related_post( array() );
+
+		$query = md_query_loop_query( array( 'source' => 'post', 'context' => 'related', 'include' => '40' ), 'picks' );
+
+		$this->assertSame( array( 40 ), array_values( $query->query['post__in'] ) );
+		$this->assertSame( array( 12 ), $query->query['post__not_in'] );
+	}
+
+	public function test_include_ids_leave_out_the_post_being_viewed() {
+		md_test_set_query( array( 'is_singular' => true, 'queried_object_id' => 12 ) );
+
+		$query = md_query_loop_query( array( 'source' => 'post', 'include' => '40,12,7' ), 'picks' );
+
+		$this->assertSame( array( 40, 7 ), array_values( $query->query['post__in'] ) );
+		$this->assertSame( 2, $query->query['posts_per_page'] );
+		$this->assertNull( md_query_loop_query( array( 'source' => 'post', 'include' => '12' ), 'picks' ) );
+	}
+
+	public function test_blank_include_ids_leave_the_normal_query() {
+		$query = md_query_loop_query( array( 'source' => 'post', 'include' => ' ' ), 'latest' );
+
+		$this->assertArrayNotHasKey( 'post__in', $query->query );
+		$this->assertSame( 'date', $query->query['orderby'] );
+	}
+
+	protected function set_related_post( $terms ) {
+		$GLOBALS['__test_object_taxonomies']['post'] = array( 'category' => (object) array( 'name' => 'category', 'public' => true, 'hierarchical' => true ) );
+		$GLOBALS['__test_post_terms']['12:category'] = $terms;
+		md_test_set_query( array( 'is_singular' => true, 'queried_object_id' => 12, 'post_type' => 'post' ) );
 	}
 }

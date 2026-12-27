@@ -1,7 +1,7 @@
 <?php
 /**
  * Drop-in Name: Sections
- * Description: Build archives and singles from Sections: Query Loops, Taxonomy Filters, Section Titles and Archive Meta.
+ * Description: Build archives and singles from Sections: Query Loops, Taxonomy Filters, Section Titles and Archive Meta, plus a Query Loop widget for sidebars.
  * Author: Alex, Kolakube
  * Author URI: https://marketersdelight.com/
  * Drop-in URI: https://marketersdelight.com/dropins/sections/
@@ -28,14 +28,11 @@ class md_sections extends md_api {
 
 	public function includes() {
 		require_once __DIR__ . '/archive-meta/functions.php';
-		require_once __DIR__ . '/archive-meta/items/post-count.php';
-		require_once __DIR__ . '/archive-meta/items/comment-count.php';
-		require_once __DIR__ . '/archive-meta/items/last-added.php';
-		require_once __DIR__ . '/archive-meta/items/text.php';
 		require_once __DIR__ . '/elements/query-loop.php';
 		require_once __DIR__ . '/elements/taxonomy-filter.php';
 		require_once __DIR__ . '/elements/post-type-filter.php';
 		require_once __DIR__ . '/elements/section-title.php';
+		require_once __DIR__ . '/elements/custom-html.php';
 
 		require_once __DIR__ . '/archive-meta/archive-meta.php';
 		require_once __DIR__ . '/builder/archive.php';
@@ -44,6 +41,18 @@ class md_sections extends md_api {
 		add_action( 'md_load_settings', function() {
 			require_once __DIR__ . '/settings.php';
 		} );
+	}
+
+	/**
+	 * Register the Query Loop widget.
+	 *
+	 * @since 1.2
+	 */
+
+	public function widgets() {
+		require_once __DIR__ . '/widget.php';
+
+		register_widget( 'md_query_loop_widget' );
 	}
 
 	/**

@@ -1,25 +1,28 @@
 <?php
 
+$classes = 'taglink taglink-outline';
 $label = ! empty( $fields['all_label'] ) ? $fields['all_label'] : __( 'All', 'md-sections' );
-$count = '<span class="small has-muted-color">' . esc_html( number_format_i18n( $total ) ) . '</span>';
-$items = array( '<a href="' . esc_url( $archive_url ) . '" class="taglink' . ( $active ? ' active' : '' ) . '"' . ( $active ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . ' ' . $count . '</a>' );
+$items = array( md_filter_link( $archive_url, $label, $total, $active, $classes ) );
+$taxonomy_label = get_taxonomy( $taxonomy )->labels->name;
 
 foreach ( $terms as $term ) {
-	$aria = '';
-	$classes = 'taglink';
-	$count = '<span class="small has-muted-color">' . esc_html( number_format_i18n( $term->count ) ) . '</span>';
+	$is_current = in_array( $term->term_id, $current_ids, true );
+	$count = $filter_type ? md_term_post_count( $term, $filter_type ) : $term->count;
 
-	if ( in_array( $term->term_id, $current_ids, true ) ) {
-		$classes .= ' active';
-		$aria = $is_single ? '' : ' aria-current="page"';
-	}
+	if ( ! $count && ! $is_current && ! empty( $fields['taxonomy_settings']['hide_empty'] ) )
+		continue;
 
-	$items[] = '<a href="' . esc_url( get_term_link( $term ) ) . "\" class=\"$classes\"$aria>" . esc_html( $term->name ) . ' ' . $count . '</a>';
+	$url = get_term_link( $term );
+
+	if ( $filter_type )
+		$url = add_query_arg( 'post_type', $filter_type, $url ) . '#post-type-filter';
+
+	$items[] = md_filter_link( $url, $term->name, $count, $is_current, $classes );
 }
 
 md_scroller_nav( array(
 	'html' => 'nav',
-	'label' => get_taxonomy( $taxonomy )->labels->name,
-	'classes' => 'taxonomy-filter',
+	'label' => $taxonomy_label,
+	'classes' => "taxonomy-filter taxonomy-filter-$taxonomy",
 	'items' => $items
 ) );

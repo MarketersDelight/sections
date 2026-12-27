@@ -9,41 +9,69 @@
 
 	<div class="md-section-title-content md-tab-content active">
 
-		<div class="md-section-title-field mb-third">
-
-			<div class="md-section-title-heading">
-				<?php $fields->field( array( 'builder', $group, 'section_heading' ), array(
-					'type' => 'select',
-					'empty_label' => __( 'H2', 'md-sections' ),
-					'options' => array(
-						'h3' => __( 'H3', 'md-sections' )
-					)
-				) ); ?>
-			</div>
-
-			<?php $fields->field( array( 'builder', $group, 'section_title' ), array(
+		<div class="md-builder-fields">
+			<?php $fields->field( array( 'builder', $group, 'section_lede' ), array(
 				'type' => 'text',
-				'label' => __( 'Title', 'md-sections' )
+				'label' => __( 'Lede', 'md-sections' ),
+				'description' => __( 'A short label shown above the title.', 'md-sections' )
 			) ); ?>
 
-		</div>
+			<div class="md-section-title-field">
 
-		<div class="mb-third">
-			<?php $fields->field( array( 'builder', $group, 'section_text' ), array(
+				<div class="md-section-title-heading">
+					<?php $fields->field( array( 'builder', $group, 'section_heading' ), array(
+						'type' => 'select',
+						'empty_label' => __( 'H2', 'md-sections' ),
+						'options' => array(
+							'h3' => __( 'H3', 'md-sections' )
+						)
+					) ); ?>
+				</div>
+
+				<?php $fields->field( array( 'builder', $group, 'section_title' ), array(
+					'type' => 'text',
+					'label' => __( 'Title', 'md-sections' )
+				) ); ?>
+
+			</div>
+
+			<?php
+			$fields->field( array( 'builder', $group, 'section_icon' ), array(
+				'type' => 'select',
+				'col' => true,
+				'label' => __( 'Icon', 'md-sections' ),
+				'description' => __( 'Shows beside the title, or before the lede when there is one.', 'md-sections' ),
+				'empty_label' => __( 'No icon', 'md-sections' ),
+				'options' => md_get_icons( 'options' )
+			) );
+
+			$fields->field( array( 'builder', $group, 'section_color' ), array(
+				'type' => 'color',
+				'col' => true,
+				'label' => __( 'Icon color', 'md-sections' )
+			) );
+
+			$fields->field( array( 'builder', $group, 'section_url' ), array(
+				'type' => 'url',
+				'label' => __( 'Title link', 'md-sections' ),
+				'description' => __( 'Links the title to a page, like the archive this section lists.', 'md-sections' )
+			) );
+
+			$fields->field( array( 'builder', $group, 'section_text' ), array(
 				'type' => 'textarea',
 				'label' => __( 'Text', 'md-sections' ),
 				'rows' => 3
-			) ); ?>
-		</div>
+			) );
 
-		<div class="mb-third">
-			<?php $fields->field( array( 'builder', $group, 'section_display' ), array(
-				'type' => 'checkbox',
-				'options' => array(
-					'archive_meta' => __( 'Show archive meta', 'md-sections' )
-				),
-				'description' => __( 'Shows the items set in the Meta tab.', 'md-sections' )
-			) ); ?>
+			if ( ! empty( $element['archive_meta'] ) )
+				$fields->field( array( 'builder', $group, 'section_display' ), array(
+					'type' => 'checkbox',
+					'options' => array(
+						'archive_meta' => __( 'Show Archive Meta', 'md-sections' )
+					),
+					'description' => __( 'Set up in the <b>Meta</b> tab, where you can also hide it in the Page Title.', 'md-sections' )
+				) );
+			?>
 		</div>
 
 	</div>

@@ -1,12 +1,4 @@
 <?php
-/**
- * Section Title: a Sections element that renders a title, text, image,
- * cover and CTA through the theme's Page Title template.
- *
- * @since 1.0
- */
-
-add_filter( 'md_archive_sections_builder_elements', 'md_section_title_element' );
 
 /**
  * Add Section Title to the Sections elements.
@@ -22,6 +14,7 @@ function md_section_title_element( $elements ) {
 		'color' => '#8a5e0e',
 		'classes' => 'col-full',
 		'row' => true,
+		'archive_meta' => true,
 		'fields' => 'md_section_title_fields',
 		'callback' => 'md_section_title',
 		'admin_callback' => 'md_section_title_admin_fields'
@@ -29,6 +22,8 @@ function md_section_title_element( $elements ) {
 
 	return $elements;
 }
+
+add_filter( 'md_archive_sections_builder_elements', 'md_section_title_element' );
 
 /**
  * Row fields and their save rules.
@@ -38,7 +33,14 @@ function md_section_title_element( $elements ) {
 
 function md_section_title_fields() {
 	return array(
+		'section_lede' => array( 'type' => 'text' ),
 		'section_title' => array( 'type' => 'text' ),
+		'section_url' => array( 'type' => 'url' ),
+		'section_icon' => array(
+			'type' => 'select',
+			'options' => md_get_icons( 'ids' )
+		),
+		'section_color' => array( 'type' => 'color' ),
 		'section_text' => array( 'type' => 'textarea' ),
 		'section_heading' => array(
 			'type' => 'select',
@@ -55,6 +57,46 @@ function md_section_title_fields() {
 }
 
 /**
+ * Render a Section Title row's controls. The element's archive_meta offers
+ * Archive Meta, which only has counts to show on an archive.
+ *
+ * @since 1.0
+ */
+
+function md_section_title_admin_fields( $group, $type, $fields, $row = array(), $element = array() ) {
+	$prefix = 'md_section_title_' . sanitize_key( $group );
+	$media_fields = $fields->within( array( 'builder', $group, 'section_media' ) );
+	$media_prefix = "{$prefix}_media";
+	$cta_fields = $fields->within( array( 'builder', $group, 'section_cta' ) );
+	$cta_prefix = "{$prefix}_cta";
+
+	include md_template( 'dropins', 'sections/admin/section-title', true );
+}
+
+/**
+ * Render a Section Title row.
+ *
+ * @since 1.0
+ */
+
+function md_section_title( $fields, $args ) {
+	$full_width = $args['full_width'];
+	$data = md_section_title_data( $fields );
+
+	if ( ! $data['title'] && ! $data['description'] && ! $data['media'] )
+		return;
+
+	$data['has_sidebar'] = ! $full_width && md_has_sidebar();
+
+	md_title_template( 'section', $data, array(
+		'tag' => 'div',
+		'id' => md_section_title_id( $fields, $args['id'] ),
+		'heading' => ! empty( $fields['section_heading'] ) ? $fields['section_heading'] : 'h2',
+		'inner' => $full_width
+	) );
+}
+
+/**
  * Turn a row's settings into the data md_title_template() takes. A row is
  * literal: nothing inherits from the page it's shown on. An After Header
  * row's cover is a hero, so its photo can load first.
@@ -62,9 +104,9 @@ function md_section_title_fields() {
  * @since 1.0
  */
 
-function md_section_title_data( $row ) {
-	$media = $row['section_media'] ?? array();
-	$cover = $row['section_cover'] ?? array();
+function md_section_title_data( $fields ) {
+	$media = $fields['section_media'] ?? array();
+	$cover = $fields['section_cover'] ?? array();
 
 	if ( ! empty( $media['image']['id'] ) ) {
 		$media['media_type'] = 'image';
@@ -74,19 +116,42 @@ function md_section_title_data( $row ) {
 
 	if ( ! empty( $cover['bg_color'] ) || ! empty( $cover['photo']['id'] ) ) {
 		$cover['position'] = 'headline_cover';
-		$cover['hero'] = ( $row['builder_area'] ?? '' ) === 'after_header';
+		$cover['hero'] = ( $fields['builder_area'] ?? '' ) === 'after_header';
 	}
-	else
-		$cover = array();
+	else $cover = array();
+
+	$title = $fields['section_title'] ?? '';
+
+	if ( $title && ! empty( $fields['section_url'] ) )
+		$title = '<a href="' . esc_url( $fields['section_url'] ) . '">' . $title . '</a>';
+
+	$lede = esc_html( $fields['section_lede'] ?? '' );
+	$identity = array();
+	$icon = $fields['section_icon'] ?? '';
+	$icons = md_icons();
+
+	if ( $icon && isset( $icons[$icon] ) ) {
+		if ( $lede )
+			$lede = md_icon( $icon ) . ' ' . $lede;
+		else {
+			$color = md_color_hex( $fields['section_color'] ?? '' );
+			$identity = array(
+				'icon' => $icon,
+				'color' => $color,
+				'text' => md_contrast_text( $color )
+			);
+		}
+	}
 
 	return array(
-		'title' => $row['section_title'] ?? '',
-		'description' => $row['section_text'] ?? '',
+		'lede' => $lede,
+		'title' => $title,
+		'description' => $fields['section_text'] ?? '',
 		'media' => $media,
 		'cover' => $cover,
-		'cta' => $row['section_cta'] ?? array(),
-		'identity' => array(),
-		'archive_meta' => ! empty( $row['section_display']['archive_meta'] ) ? md_get_archive_meta() : array(),
+		'cta' => $fields['section_cta'] ?? array(),
+		'identity' => $identity,
+		'archive_meta' => ! empty( $fields['section_display']['archive_meta'] ) ? md_get_archive_meta() : array(),
 		'header_cover' => false,
 		'has_sidebar' => false,
 		'loop' => array()
@@ -94,58 +159,14 @@ function md_section_title_data( $row ) {
 }
 
 /**
- * Render a Section Title row.
- *
- * @since 1.0
- */
-
-function md_section_title( $row, $post_type, $id, $main_query, $full_width = false ) {
-	$data = md_section_title_data( $row );
-
-	if ( ! $data['title'] && ! $data['description'] && ! $data['media'] )
-		return;
-
-	$data['has_sidebar'] = ! $full_width && md_has_sidebar();
-	$anchor = sanitize_title( wp_strip_all_tags( $data['title'] ) ) ?: "section-$id";
-
-	md_section_anchor( $anchor );
-
-	md_title_template( 'section', $data, array(
-		'tag' => 'div',
-		'id' => $anchor,
-		'heading' => ! empty( $row['section_heading'] ) ? $row['section_heading'] : 'h2',
-		'inner' => $full_width
-	) );
-}
-
-/**
- * The id of the Section Title rendered just before the current row, so the
- * next row can link to its heading. Pass a value to set it.
+ * A Section Title's HTML id: its title as a slug, or its row when it has none.
  *
  * @since 1.2
  */
 
-function md_section_anchor( $anchor = null ) {
-	static $current = '';
+function md_section_title_id( $fields, $id ) {
+	$title = wp_strip_all_tags( $fields['section_title'] ?? '' );
+	$slug = sanitize_title( $title );
 
-	if ( $anchor !== null )
-		$current = $anchor;
-
-	return $current;
-}
-
-/**
- * Render a Section Title row's controls.
- *
- * @since 1.0
- */
-
-function md_section_title_admin_fields( $group, $type, $fields ) {
-	$prefix = 'md_section_title_' . sanitize_key( $group );
-	$media_fields = $fields->within( array( 'builder', $group, 'section_media' ) );
-	$media_prefix = "{$prefix}_media";
-	$cta_fields = $fields->within( array( 'builder', $group, 'section_cta' ) );
-	$cta_prefix = "{$prefix}_cta";
-
-	include md_template( 'dropins', 'sections/admin/section-title', true );
+	return $slug ?: "section-$id";
 }

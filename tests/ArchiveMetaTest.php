@@ -14,6 +14,7 @@ class ArchiveMetaTest extends MD_InheritanceTestCase {
 		parent::setUp();
 
 		md_test_set_post_type_object( 'post', 'Posts' );
+		$GLOBALS['__test_post_types']['post']->public = $GLOBALS['__test_post_types']['post']->publicly_queryable = true;
 		md_test_set_object_taxonomies( 'post', array( 'category' ) );
 		md_test_set_query( array( 'is_home' => true, 'post_type' => 'post' ) );
 		md_test_set_option( 'marketers_delight', array( 'post' => array(
@@ -115,6 +116,88 @@ class ArchiveMetaTest extends MD_InheritanceTestCase {
 		$this->assertSame( '446 books', md_archive_meta_link( '446 books', '' ) );
 	}
 
+
+	public function test_author_page_reads_author_settings_and_counts_each_type() {
+		$this->author_page();
+		md_test_set_option( 'marketers_delight', array(
+			'post' => array( 'archive_meta' => array( 'builder' => array( 'count' => array( 'builder_type' => 'test_term', 'builder_area' => 'archives' ) ) ) ),
+			'author' => array( 'archive_meta' => array( 'builder' => array( 'count' => array( 'builder_type' => 'post_count', 'builder_area' => 'archives' ) ) ) )
+		) );
+
+		$meta = md_get_archive_meta();
+
+		$this->assertSame( array( 'after_title' ), array_keys( $meta ), 'Reads the author branch, not the post type' );
+		$this->assertStringContainsString( '<strong>377</strong> articles &middot; <strong>205</strong> videos', $meta['after_title'] );
+		$this->assertStringContainsString( 'https://example.com/author/2/', $meta['after_title'] );
+	}
+
+	public function test_author_count_with_custom_text_counts_the_total() {
+		$this->author_page();
+		md_test_set_option( 'marketers_delight', array(
+			'author' => array( 'archive_meta' => array( 'builder' => array( 'count' => array( 'builder_type' => 'post_count', 'builder_area' => 'archives', 'name' => '{count} pieces' ) ) ) )
+		) );
+
+		$this->assertStringContainsString( '<strong>582</strong> pieces', md_get_archive_meta()['after_title'] );
+	}
+
+	public function test_a_shared_term_counts_each_post_type_it_has() {
+		$term = $this->shared_term();
+
+		$this->assertStringContainsString( '104 articles &middot; 1 video', wp_strip_all_tags( md_archive_meta_post_count( array(), 'post', $term ) ) );
+		$this->assertStringNotContainsString( 'streams', wp_strip_all_tags( md_archive_meta_post_count( array(), 'post', $term ) ) );
+		$this->assertStringNotContainsString( '<a', md_archive_meta_post_count( array(), 'post', $term ) );
+		$this->assertStringContainsString( '103 things', wp_strip_all_tags( md_archive_meta_post_count( array( 'name' => '{count} things' ), 'post', $term ) ) );
+	}
+
+	public function test_a_narrowed_shared_term_counts_that_post_type_even_at_zero() {
+		$term = $this->shared_term();
+
+		md_test_set_query( array( 'is_home' => false, 'is_category' => true, 'queried_object_id' => 3, 'query_var' => array( 'post_type' => 'video' ) ) );
+		$this->assertStringContainsString( '1 video', wp_strip_all_tags( md_archive_meta_post_count( array(), 'post', $term ) ) );
+
+		md_test_set_query( array( 'query_var' => array( 'post_type' => 'stream' ) ) );
+		$this->assertStringContainsString( '0 streams', wp_strip_all_tags( md_archive_meta_post_count( array(), 'post', $term ) ) );
+	}
+
+	public function test_a_term_only_one_post_type_uses_says_posts() {
+		$term = $this->shared_term();
+		$GLOBALS['__test_taxonomies']['category']->object_type = array( 'post' );
+
+		$this->assertStringContainsString( '104 posts', wp_strip_all_tags( md_archive_meta_post_count( array(), 'post', $term ) ) );
+	}
+
+	protected function shared_term() {
+		md_test_set_post_type_object( 'post', 'Articles', true, false, 'Article' );
+		$GLOBALS['__test_post_types']['post']->public = $GLOBALS['__test_post_types']['post']->publicly_queryable = true;
+		md_test_set_post_type_object( 'video', 'Videos', true, false, 'Video' );
+		$GLOBALS['__test_post_types']['video']->public = $GLOBALS['__test_post_types']['video']->publicly_queryable = true;
+		md_test_set_post_type_object( 'stream', 'Streams', true, false, 'Stream' );
+		$GLOBALS['__test_post_types']['stream']->public = $GLOBALS['__test_post_types']['stream']->publicly_queryable = true;
+		$GLOBALS['__test_filters']['md_post_type_meta'] = array( 'post', 'video', 'stream' );
+
+		foreach ( array( 'post', 'video', 'stream' ) as $type ) {
+			$GLOBALS['__test_post_types'][$type]->public = true;
+			$GLOBALS['__test_post_types'][$type]->publicly_queryable = true;
+			$GLOBALS['__test_post_types'][$type]->exclude_from_search = false;
+		}
+
+		$GLOBALS['__test_taxonomies']['category'] = (object) array( 'name' => 'category', 'public' => true, 'hierarchical' => true, 'object_type' => array( 'post', 'video', 'stream' ) );
+		$GLOBALS['__test_term_posts'] = array( 3 => array( '' => 103, 'post' => 104, 'video' => 1 ) );
+
+		return new WP_Term( array( 'term_id' => 3, 'taxonomy' => 'category', 'name' => 'Grief' ) );
+	}
+
+	protected function author_page() {
+		md_test_set_post_type_object( 'post', 'Articles', true, false, 'Article' );
+		$GLOBALS['__test_post_types']['post']->public = $GLOBALS['__test_post_types']['post']->publicly_queryable = true;
+		md_test_set_post_type_object( 'video', 'Videos', true, false, 'Video' );
+		$GLOBALS['__test_post_types']['video']->public = $GLOBALS['__test_post_types']['video']->publicly_queryable = true;
+		md_test_set_query( array( 'is_home' => false, 'is_author' => true, 'queried_object_id' => 2, 'post_type' => 'post', 'query_var' => array( 'post_type' => array( 'post', 'video' ) ) ) );
+		md_test_set_filter( 'md_archive_meta_items', array(
+			'post_count' => array( 'callback' => 'md_archive_meta_post_count' )
+		) );
+		$GLOBALS['__test_user_posts'] = array( 2 => array( 'post' => 377, 'video' => 205 ) );
+	}
 }
 
 
@@ -124,4 +207,5 @@ function md_test_archive_meta_term( $fields, $post_type, $term = null ) {
 
 function md_test_archive_meta_posts() {
 	return '12 posts';
+
 }
